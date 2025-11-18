@@ -4,6 +4,7 @@ import { categorizeError } from "@/app/lib/ai/errorCategorizer"
 import { fetchFilesFromGitHub } from "@/app/lib/github/fileFetcher"
 import { analyzeCodeFlow } from "@/app/lib/ai/codeFlowAnalyzer"
 import { generateHypotheses } from "@/app/lib/ai/hypothesisGenerator"
+import { createSandbox } from "@/app/lib/daytona/sandboxManager"
 import {
   storeInvestigation,
   updateInvestigationStatus,
@@ -150,17 +151,30 @@ async function performInvestigation(
       hypotheses,
     })
 
-    // Phase 6: Create sandbox (placeholder - will be implemented in Phase 3)
+    // Phase 6: Create sandbox using Daytona
     updateInvestigationStatus(investigationId, "creating-sandbox")
     
-    // TODO: Integrate with Daytona SDK when available
-    // For now, create a mock sandbox URL
-    const mockSandboxUrl = `https://daytona.example.com/sandbox/${investigationId}`
-    
-    updateInvestigation(investigationId, {
-      sandboxId: investigationId,
-      sandboxUrl: mockSandboxUrl,
-    })
+    try {
+      const sandboxResult = await createSandbox(request.repoUrl, request.branch)
+      
+      updateInvestigation(investigationId, {
+        sandboxId: sandboxResult.sandboxId,
+        sandboxUrl: sandboxResult.sandboxUrl,
+      })
+
+      if (sandboxResult.status === "failed" && sandboxResult.error) {
+        console.warn(`Sandbox creation had issues: ${sandboxResult.error}. Continuing with mock sandbox.`)
+      }
+    } catch (sandboxError) {
+      console.error("Failed to create sandbox:", sandboxError)
+      // Continue with investigation even if sandbox creation fails
+      // The sandbox manager will have already returned a mock sandbox
+      const fallbackSandbox = await createSandbox(request.repoUrl, request.branch)
+      updateInvestigation(investigationId, {
+        sandboxId: fallbackSandbox.sandboxId,
+        sandboxUrl: fallbackSandbox.sandboxUrl,
+      })
+    }
 
     // Mark as completed
     updateInvestigationStatus(investigationId, "completed")

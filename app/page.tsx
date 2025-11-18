@@ -12,7 +12,7 @@ export default function Home() {
             Reproduce bugs instantly. Debug faster.
           </p>
           <p className="text-lg text-[#f5f5f5]/60 max-w-2xl mx-auto">
-            Paste your stack trace, point us to your GitHub repo, and we'll analyze the error,
+            Paste your stack trace, point us to your GitHub repo, and we&apos;ll analyze the error,
             trace the execution path, generate reproduction hypotheses, and create a live sandbox
             for testing—all in minutes instead of hours.
           </p>
