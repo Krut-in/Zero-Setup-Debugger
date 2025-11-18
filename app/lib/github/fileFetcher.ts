@@ -41,17 +41,43 @@ export async function fetchFilesFromGitHub(
   branch: string,
   filePaths: string[]
 ): Promise<GitHubFileContent> {
+  // Validate inputs
+  if (!repoUrl || typeof repoUrl !== "string") {
+    throw new Error("Repository URL is required and must be a string")
+  }
+
+  if (!branch || typeof branch !== "string") {
+    throw new Error("Branch name is required and must be a string")
+  }
+
+  if (!Array.isArray(filePaths)) {
+    throw new Error("File paths must be an array")
+  }
+
+  if (filePaths.length === 0) {
+    return {}
+  }
+
   const parsed = parseGitHubUrl(repoUrl)
   if (!parsed) {
-    throw new Error(`Invalid GitHub URL: ${repoUrl}`)
+    throw new Error(`Invalid GitHub URL: ${repoUrl}. Expected format: https://github.com/owner/repo`)
   }
 
   const { owner, repo } = parsed
   const githubToken = process.env.GITHUB_TOKEN
   const files: GitHubFileContent = {}
 
+  // Filter out empty or invalid file paths
+  const validFilePaths = filePaths.filter(
+    (path) => path && typeof path === "string" && path.trim().length > 0
+  )
+
+  if (validFilePaths.length === 0) {
+    return {}
+  }
+
   // Fetch files in parallel
-  const fetchPromises = filePaths.map(async (filePath) => {
+  const fetchPromises = validFilePaths.map(async (filePath) => {
     try {
       const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${encodeURIComponent(
         filePath
@@ -66,23 +92,45 @@ export async function fetchFilesFromGitHub(
         headers.Authorization = `token ${githubToken}`
       }
 
-      const response = await fetch(apiUrl, { headers })
+      // Create abort controller for timeout (AbortSignal.timeout may not be available in all Node versions)
+      const controller = new AbortController()
+      const timeoutId = setTimeout(() => controller.abort(), 30000) // 30 second timeout
+
+      let response: Response
+      try {
+        response = await fetch(apiUrl, { 
+          headers,
+          signal: controller.signal,
+        })
+      } finally {
+        clearTimeout(timeoutId)
+      }
 
       if (!response.ok) {
         if (response.status === 404) {
-          console.warn(`File not found: ${filePath}`)
+          console.warn(`File not found: ${filePath} (branch: ${branch})`)
           return null
         }
         if (response.status === 403) {
           // Rate limit or private repo
           const rateLimitRemaining = response.headers.get("x-ratelimit-remaining")
+          const rateLimitReset = response.headers.get("x-ratelimit-reset")
           if (rateLimitRemaining === "0") {
+            const resetTime = rateLimitReset 
+              ? new Date(parseInt(rateLimitReset) * 1000).toLocaleString()
+              : "soon"
             throw new Error(
-              "GitHub API rate limit exceeded. Please add GITHUB_TOKEN to increase limits."
+              `GitHub API rate limit exceeded. Limit resets at ${resetTime}. Please add GITHUB_TOKEN to increase limits.`
             )
           }
           throw new Error(
-            "Access denied. Repository may be private or you need to authenticate."
+            "Access denied. Repository may be private or you need to authenticate with GITHUB_TOKEN."
+          )
+        }
+        if (response.status === 422) {
+          // Unprocessable entity - often means invalid branch or path
+          throw new Error(
+            `Invalid request for ${filePath}. Branch "${branch}" may not exist or path is invalid.`
           )
         }
         throw new Error(
@@ -92,15 +140,27 @@ export async function fetchFilesFromGitHub(
 
       const data = await response.json()
 
+      // Check if this is a directory instead of a file
+      if (Array.isArray(data)) {
+        console.warn(`Path ${filePath} is a directory, not a file. Skipping.`)
+        return null
+      }
+
       // GitHub API returns base64 encoded content
       if (data.content && data.encoding === "base64") {
-        const content = Buffer.from(data.content, "base64").toString("utf-8")
-        return { filePath, content }
-      } else if (data.content) {
+        try {
+          const content = Buffer.from(data.content, "base64").toString("utf-8")
+          return { filePath, content }
+        } catch (decodeError) {
+          console.error(`Failed to decode base64 content for ${filePath}:`, decodeError)
+          return null
+        }
+      } else if (data.content && typeof data.content === "string") {
         // Sometimes content is already decoded
         return { filePath, content: data.content }
       } else {
-        throw new Error(`Unexpected GitHub API response format for ${filePath}`)
+        console.warn(`Unexpected GitHub API response format for ${filePath}. Missing content field.`)
+        return null
       }
     } catch (error) {
       console.error(`Error fetching file ${filePath}:`, error)
@@ -145,4 +205,5 @@ export async function checkGitHubRateLimit(): Promise<{
     reset: data.rate?.reset || 0,
   }
 }
+
 

@@ -30,6 +30,7 @@ export interface Investigation {
   environment?: string
   errorType: string
   errorMessage: string
+  errorCategory?: "null_reference" | "type_error" | "async_error" | "network_error" | "auth_error" | "other"
   affectedFiles: string[]
   executionPath: ExecutionStep[]
   hypotheses: Hypothesis[]

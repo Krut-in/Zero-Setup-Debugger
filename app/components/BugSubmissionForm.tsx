@@ -58,7 +58,12 @@ export function BugSubmissionForm() {
         throw new Error(error.error || "Failed to create investigation")
       }
 
-      const { investigationId } = await response.json()
+      const data = await response.json()
+      const investigationId = data.investigationId
+      
+      if (!investigationId || typeof investigationId !== "string") {
+        throw new Error("Invalid response from server: missing investigation ID")
+      }
       
       // Redirect to results page
       router.push(`/results/${investigationId}`)

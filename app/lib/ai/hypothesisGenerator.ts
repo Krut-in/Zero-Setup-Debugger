@@ -62,7 +62,21 @@ export async function generateHypotheses(
       userPrompt: `Generate hypotheses for this error:\n\n${prompt}`,
     })
 
-    const result = JSON.parse(response) as { hypotheses: Hypothesis[] }
+    // Try to extract JSON from response if it's wrapped in markdown code blocks
+    let jsonString = response.trim()
+    const jsonMatch = jsonString.match(/```(?:json)?\s*(\{[\s\S]*\})\s*```/)
+    if (jsonMatch) {
+      jsonString = jsonMatch[1]
+    }
+
+    let result: { hypotheses: Hypothesis[] }
+    try {
+      result = JSON.parse(jsonString) as { hypotheses: Hypothesis[] }
+    } catch (parseError) {
+      throw new Error(
+        `Failed to parse OpenAI response as JSON: ${parseError instanceof Error ? parseError.message : "Unknown error"}. Response: ${response.substring(0, 200)}`
+      )
+    }
 
     if (!Array.isArray(result.hypotheses)) {
       throw new Error("Invalid hypotheses format")

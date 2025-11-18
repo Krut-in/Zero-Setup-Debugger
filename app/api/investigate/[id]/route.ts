@@ -1,12 +1,17 @@
 import { NextResponse } from "next/server"
 import { getInvestigation } from "@/app/lib/investigationStore"
 
+/**
+ * GET /api/investigate/[id]
+ * Retrieve investigation details by ID
+ */
 export async function GET(
   request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const investigation = getInvestigation(params.id)
+    const { id } = await params
+    const investigation = getInvestigation(id)
 
     if (!investigation) {
       return NextResponse.json(

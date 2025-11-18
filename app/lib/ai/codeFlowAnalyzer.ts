@@ -50,6 +50,15 @@ export async function analyzeCodeFlow(
   codeFiles: Record<string, string>,
   userJourney?: string
 ): Promise<CodeFlowAnalysis> {
+  // Validate inputs
+  if (!Array.isArray(stackFrames) || stackFrames.length === 0) {
+    throw new Error("Stack frames array is required and cannot be empty")
+  }
+
+  if (!codeFiles || typeof codeFiles !== "object") {
+    throw new Error("Code files object is required")
+  }
+
   try {
     // Prepare code context for each frame
     const framesWithContext = stackFrames.map((frame) => {
@@ -82,7 +91,21 @@ export async function analyzeCodeFlow(
       userPrompt: `Analyze this code flow:\n\n${JSON.stringify(input, null, 2)}`,
     })
 
-    const analysis = JSON.parse(response) as CodeFlowAnalysis
+    // Try to extract JSON from response if it's wrapped in markdown code blocks
+    let jsonString = response.trim()
+    const jsonMatch = jsonString.match(/```(?:json)?\s*(\{[\s\S]*\})\s*```/)
+    if (jsonMatch) {
+      jsonString = jsonMatch[1]
+    }
+
+    let analysis: CodeFlowAnalysis
+    try {
+      analysis = JSON.parse(jsonString) as CodeFlowAnalysis
+    } catch (parseError) {
+      throw new Error(
+        `Failed to parse OpenAI response as JSON: ${parseError instanceof Error ? parseError.message : "Unknown error"}. Response: ${response.substring(0, 200)}`
+      )
+    }
 
     // Validate and normalize
     if (!Array.isArray(analysis.executionPath)) {

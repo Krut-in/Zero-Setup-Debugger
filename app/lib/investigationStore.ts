@@ -19,10 +19,12 @@ export function updateInvestigationStatus(
   status: Investigation["status"]
 ): void {
   const investigation = investigations.get(id)
-  if (investigation) {
-    investigation.status = status
-    investigations.set(id, investigation)
+  if (!investigation) {
+    console.warn(`Investigation ${id} not found when updating status to ${status}`)
+    return
   }
+  investigation.status = status
+  investigations.set(id, investigation)
 }
 
 export function updateInvestigation(
@@ -30,10 +32,12 @@ export function updateInvestigation(
   updates: Partial<Investigation>
 ): void {
   const investigation = investigations.get(id)
-  if (investigation) {
-    Object.assign(investigation, updates)
-    investigations.set(id, investigation)
+  if (!investigation) {
+    console.warn(`Investigation ${id} not found when applying updates`)
+    return
   }
+  Object.assign(investigation, updates)
+  investigations.set(id, investigation)
 }
 
 export function getAllInvestigations(): Investigation[] {

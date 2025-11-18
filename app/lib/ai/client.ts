@@ -42,7 +42,14 @@ export async function callOpenAI({
 
       const content = response.choices[0]?.message?.content
       if (!content) {
-        throw new Error("Empty response from OpenAI")
+        throw new Error("Empty response from OpenAI. The model may have failed to generate content.")
+      }
+
+      // Validate that content looks like JSON (since we requested json_object format)
+      const trimmedContent = content.trim()
+      if (!trimmedContent.startsWith("{") && !trimmedContent.startsWith("[")) {
+        console.warn("OpenAI response may not be valid JSON. Content:", trimmedContent.substring(0, 100))
+        // Still return it, let the caller handle parsing
       }
 
       return content

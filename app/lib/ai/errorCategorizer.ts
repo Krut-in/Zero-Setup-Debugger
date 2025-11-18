@@ -64,7 +64,21 @@ export async function categorizeError(
       userPrompt: `Categorize this error:\n\n${input}`,
     })
 
-    const categorized = JSON.parse(response) as CategorizedError
+    // Try to extract JSON from response if it's wrapped in markdown code blocks
+    let jsonString = response.trim()
+    const jsonMatch = jsonString.match(/```(?:json)?\s*(\{[\s\S]*\})\s*```/)
+    if (jsonMatch) {
+      jsonString = jsonMatch[1]
+    }
+
+    let categorized: CategorizedError
+    try {
+      categorized = JSON.parse(jsonString) as CategorizedError
+    } catch (parseError) {
+      throw new Error(
+        `Failed to parse OpenAI response as JSON: ${parseError instanceof Error ? parseError.message : "Unknown error"}. Response: ${response.substring(0, 200)}`
+      )
+    }
 
     // Validate and normalize
     const validCategories: ErrorCategory[] = [

@@ -48,7 +48,7 @@ export async function POST(request: Request) {
       affectedFiles: [],
       executionPath: [],
       hypotheses: [],
-      status: "parsing",
+      status: "pending",
     }
 
     storeInvestigation(investigation)
@@ -99,6 +99,11 @@ async function performInvestigation(
     // Phase 2: Categorize error
     updateInvestigationStatus(investigationId, "categorizing")
     const categorizedError = await categorizeError(parsedStackTrace)
+
+    // Store error category (we'll add this to the investigation type if needed)
+    updateInvestigation(investigationId, {
+      errorCategory: categorizedError.category,
+    })
 
     // Phase 3: Fetch files from GitHub
     updateInvestigationStatus(investigationId, "analyzing")

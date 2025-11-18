@@ -63,11 +63,27 @@ export async function parseStackTrace(
       userPrompt: `Parse this stack trace:\n\n${rawStackTrace}`,
     })
 
-    const parsed = JSON.parse(response) as ParsedStackTrace
+    // Try to extract JSON from response if it's wrapped in markdown code blocks
+    let jsonString = response.trim()
+    const jsonMatch = jsonString.match(/```(?:json)?\s*(\{[\s\S]*\})\s*```/)
+    if (jsonMatch) {
+      jsonString = jsonMatch[1]
+    }
+
+    let parsed: ParsedStackTrace
+    try {
+      parsed = JSON.parse(jsonString) as ParsedStackTrace
+    } catch (parseError) {
+      throw new Error(
+        `Failed to parse OpenAI response as JSON: ${parseError instanceof Error ? parseError.message : "Unknown error"}. Response: ${response.substring(0, 200)}`
+      )
+    }
 
     // Validate the response structure
     if (!parsed.errorType || !parsed.errorMessage || !Array.isArray(parsed.stackFrames)) {
-      throw new Error("Invalid response structure from OpenAI")
+      throw new Error(
+        `Invalid response structure from OpenAI. Missing required fields: errorType=${!!parsed.errorType}, errorMessage=${!!parsed.errorMessage}, stackFrames=${Array.isArray(parsed.stackFrames)}`
+      )
     }
 
     // Normalize file paths (remove leading slashes, handle Windows paths)
