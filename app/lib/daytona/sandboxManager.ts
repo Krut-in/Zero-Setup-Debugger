@@ -1,6 +1,8 @@
 /**
  * Daytona Sandbox Manager
- * Handles creation and management of Daytona sandboxes for bug reproduction
+ * 
+ * Handles creation and management of Daytona sandboxes for bug reproduction.
+ * Provides fallback to mock sandboxes when Daytona SDK is not available or fails.
  */
 
 import { getDaytonaClient } from "./client"
@@ -81,7 +83,8 @@ export async function createSandbox(
     
     // Try to use the SDK's workspace creation method
     // Common patterns: client.workspaces.create() or client.createWorkspace()
-    let workspace: any
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let workspace: any // Daytona SDK workspace type not available
     
     if (typeof client.workspaces?.create === "function") {
       workspace = await client.workspaces.create({
@@ -164,7 +167,8 @@ export async function getSandboxStatus(sandboxId: string): Promise<{
 
   try {
     // Try to get workspace status
-    let workspace: any
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let workspace: any // Daytona SDK workspace type not available
     
     if (typeof client.workspaces?.get === "function") {
       workspace = await client.workspaces.get(sandboxId)

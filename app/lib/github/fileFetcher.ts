@@ -1,5 +1,8 @@
 /**
- * GitHub API utilities for fetching file contents
+ * GitHub API Utilities
+ * 
+ * Provides functions for fetching file contents from GitHub repositories
+ * using the GitHub REST API. Handles authentication, rate limits, and errors gracefully.
  */
 
 export interface GitHubFileContent {
@@ -7,7 +10,16 @@ export interface GitHubFileContent {
 }
 
 /**
- * Parse GitHub URL to extract owner and repo
+ * Parse GitHub URL to extract owner and repository name
+ * 
+ * Supports various GitHub URL formats:
+ * - https://github.com/owner/repo
+ * - https://github.com/owner/repo.git
+ * - https://github.com/owner/repo/
+ * - https://github.com/owner/repo/tree/branch
+ * 
+ * @param repoUrl - GitHub repository URL
+ * @returns Object with owner and repo, or null if URL is invalid
  */
 export function parseGitHubUrl(repoUrl: string): { owner: string; repo: string } | null {
   try {
@@ -35,6 +47,20 @@ export function parseGitHubUrl(repoUrl: string): { owner: string; repo: string }
 
 /**
  * Fetch file contents from GitHub repository
+ * 
+ * Fetches multiple files in parallel from a GitHub repository.
+ * Handles:
+ * - Rate limiting with helpful error messages
+ * - Private repositories (requires GITHUB_TOKEN)
+ * - Missing files (skips and continues)
+ * - Directories (skips with warning)
+ * - Network timeouts (30 second timeout per file)
+ * 
+ * @param repoUrl - GitHub repository URL (e.g., https://github.com/owner/repo)
+ * @param branch - Branch name to fetch from
+ * @param filePaths - Array of file paths relative to repository root
+ * @returns Object mapping file paths to their contents
+ * @throws Error if repository URL is invalid or critical errors occur
  */
 export async function fetchFilesFromGitHub(
   repoUrl: string,

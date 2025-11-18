@@ -1,3 +1,9 @@
+/**
+ * API Route: POST /api/investigate
+ * 
+ * Creates a new bug investigation and starts the analysis pipeline.
+ * Returns investigation ID immediately and processes investigation asynchronously.
+ */
 import { NextResponse } from "next/server"
 import { parseStackTrace } from "@/app/lib/ai/stackTraceParser"
 import { categorizeError } from "@/app/lib/ai/errorCategorizer"
@@ -20,14 +26,76 @@ interface InvestigationRequest {
   environment?: string
 }
 
+/**
+ * Validate GitHub repository URL format
+ */
+function isValidGitHubUrl(url: string): boolean {
+  try {
+    const urlObj = new URL(url)
+    return (
+      (urlObj.hostname === "github.com" || urlObj.hostname === "www.github.com") &&
+      urlObj.pathname.split("/").filter(Boolean).length >= 2
+    )
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Validate request body
+ */
+function validateRequest(body: unknown): { valid: boolean; error?: string } {
+  if (!body || typeof body !== "object") {
+    return { valid: false, error: "Request body must be a valid JSON object" }
+  }
+
+  const req = body as Partial<InvestigationRequest>
+
+  if (!req.stackTrace || typeof req.stackTrace !== "string" || req.stackTrace.trim().length === 0) {
+    return { valid: false, error: "stackTrace is required and must be a non-empty string" }
+  }
+
+  if (!req.repoUrl || typeof req.repoUrl !== "string" || req.repoUrl.trim().length === 0) {
+    return { valid: false, error: "repoUrl is required and must be a non-empty string" }
+  }
+
+  if (!isValidGitHubUrl(req.repoUrl)) {
+    return { valid: false, error: "repoUrl must be a valid GitHub repository URL (e.g., https://github.com/owner/repo)" }
+  }
+
+  if (!req.branch || typeof req.branch !== "string" || req.branch.trim().length === 0) {
+    return { valid: false, error: "branch is required and must be a non-empty string" }
+  }
+
+  // Validate optional fields if provided
+  if (req.userJourney !== undefined && typeof req.userJourney !== "string") {
+    return { valid: false, error: "userJourney must be a string if provided" }
+  }
+
+  if (req.environment !== undefined && typeof req.environment !== "string") {
+    return { valid: false, error: "environment must be a string if provided" }
+  }
+
+  return { valid: true }
+}
+
 export async function POST(request: Request) {
   try {
-    const body: InvestigationRequest = await request.json()
+    let body: InvestigationRequest
+    try {
+      body = await request.json()
+    } catch (parseError) {
+      return NextResponse.json(
+        { error: "Invalid JSON in request body" },
+        { status: 400 }
+      )
+    }
 
     // Validate input
-    if (!body.stackTrace || !body.repoUrl || !body.branch) {
+    const validation = validateRequest(body)
+    if (!validation.valid) {
       return NextResponse.json(
-        { error: "Missing required fields: stackTrace, repoUrl, branch" },
+        { error: validation.error || "Invalid request" },
         { status: 400 }
       )
     }
@@ -81,6 +149,18 @@ export async function POST(request: Request) {
 
 /**
  * Perform the full investigation pipeline
+ * 
+ * This function executes all phases of the investigation:
+ * 1. Parse stack trace
+ * 2. Categorize error
+ * 3. Fetch code files from GitHub
+ * 4. Analyze code flow
+ * 5. Generate reproduction hypotheses
+ * 6. Create Daytona sandbox
+ * 
+ * @param investigationId - Unique ID for this investigation
+ * @param request - Investigation request data
+ * @throws Error if any phase fails critically
  */
 async function performInvestigation(
   investigationId: string,
@@ -163,17 +243,22 @@ async function performInvestigation(
       })
 
       if (sandboxResult.status === "failed" && sandboxResult.error) {
-        console.warn(`Sandbox creation had issues: ${sandboxResult.error}. Continuing with mock sandbox.`)
+        console.warn(`Sandbox creation had issues: ${sandboxResult.error}. Using mock sandbox for demo purposes.`)
       }
     } catch (sandboxError) {
       console.error("Failed to create sandbox:", sandboxError)
-      // Continue with investigation even if sandbox creation fails
-      // The sandbox manager will have already returned a mock sandbox
-      const fallbackSandbox = await createSandbox(request.repoUrl, request.branch)
+      // The sandbox manager already returns a mock sandbox on failure,
+      // so we don't need to retry. Just log the error and continue.
+      // If createSandbox threw an error, we'll use a fallback mock sandbox
+      const fallbackSandboxId = `mock-fallback-${investigationId}-${Date.now()}`
+      const fallbackSandboxUrl = `https://daytona-demo.example.com/sandbox/${fallbackSandboxId}?repo=${encodeURIComponent(request.repoUrl)}&branch=${encodeURIComponent(request.branch)}`
+      
       updateInvestigation(investigationId, {
-        sandboxId: fallbackSandbox.sandboxId,
-        sandboxUrl: fallbackSandbox.sandboxUrl,
+        sandboxId: fallbackSandboxId,
+        sandboxUrl: fallbackSandboxUrl,
       })
+      
+      console.warn("Using fallback mock sandbox due to sandbox creation error")
     }
 
     // Mark as completed

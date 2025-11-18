@@ -28,39 +28,77 @@ export default function ResultsPage() {
       return
     }
 
+    let pollTimeoutId: NodeJS.Timeout | null = null
+    let isMounted = true
+    let pollCount = 0
+    const MAX_POLL_ATTEMPTS = 300 // Maximum 10 minutes (300 * 2 seconds)
+    const POLL_INTERVAL = 2000 // 2 seconds
+
     // Poll for investigation status
     const pollInvestigation = async () => {
+      if (!isMounted) return
+
       try {
         const response = await fetch(`/api/investigate/${investigationId}`)
         if (!response.ok) {
           if (response.status === 404) {
-            setError("Investigation not found")
-            setLoading(false)
+            if (isMounted) {
+              setError("Investigation not found")
+              setLoading(false)
+            }
             return
           }
           throw new Error("Failed to fetch investigation")
         }
 
         const data = await response.json()
-        setInvestigation(data)
+        
+        if (isMounted) {
+          setInvestigation(data)
+        }
 
         // If investigation is still in progress, poll again
         if (
           data.status !== "completed" &&
           data.status !== "error"
         ) {
-          setTimeout(pollInvestigation, 2000) // Poll every 2 seconds
+          pollCount++
+          
+          // Stop polling after max attempts to prevent infinite loops
+          if (pollCount >= MAX_POLL_ATTEMPTS) {
+            if (isMounted) {
+              setError("Investigation is taking longer than expected. Please refresh the page.")
+              setLoading(false)
+            }
+            return
+          }
+
+          // Schedule next poll
+          pollTimeoutId = setTimeout(pollInvestigation, POLL_INTERVAL)
         } else {
-          setLoading(false)
+          if (isMounted) {
+            setLoading(false)
+          }
         }
       } catch (err) {
         console.error("Error fetching investigation:", err)
-        setError(err instanceof Error ? err.message : "Failed to fetch investigation")
-        setLoading(false)
+        if (isMounted) {
+          setError(err instanceof Error ? err.message : "Failed to fetch investigation")
+          setLoading(false)
+        }
       }
     }
 
+    // Start polling
     pollInvestigation()
+
+    // Cleanup function to prevent memory leaks
+    return () => {
+      isMounted = false
+      if (pollTimeoutId) {
+        clearTimeout(pollTimeoutId)
+      }
+    }
   }, [investigationId])
 
   const copyToClipboard = async (text: string) => {

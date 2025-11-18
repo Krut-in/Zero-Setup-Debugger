@@ -1,3 +1,9 @@
+/**
+ * OpenAI Client
+ * 
+ * Provides a configured OpenAI client and helper functions for making API calls
+ * with retry logic, error handling, and proper JSON response formatting.
+ */
 import OpenAI from "openai"
 
 if (!process.env.OPENAI_API_KEY) {
@@ -18,6 +24,21 @@ interface CallOpenAIOptions {
 
 /**
  * Call OpenAI API with retry logic and error handling
+ * 
+ * This function handles:
+ * - Automatic retries on transient failures
+ * - Rate limit handling with exponential backoff
+ * - Authentication error detection
+ * - JSON response format validation
+ * 
+ * @param options - Configuration options for the API call
+ * @param options.systemPrompt - System prompt for the AI
+ * @param options.userPrompt - User prompt/input
+ * @param options.model - Model to use (default: "gpt-4o-mini")
+ * @param options.temperature - Temperature setting (default: 0.3)
+ * @param options.maxRetries - Maximum retry attempts (default: 3)
+ * @returns The raw response content from OpenAI (expected to be JSON)
+ * @throws Error if API call fails after all retries or on authentication errors
  */
 export async function callOpenAI({
   systemPrompt,
